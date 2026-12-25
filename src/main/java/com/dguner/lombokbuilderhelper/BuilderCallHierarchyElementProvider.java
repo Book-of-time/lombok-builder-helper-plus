@@ -43,12 +43,8 @@ public class BuilderCallHierarchyElementProvider implements CallHierarchyElement
         if (builderEntry == null || !builderEntry.getName().equals(method.getName())) {
             return Collections.emptyList();
         }
-        final List<PsiMember> referencedMembers = new ArrayList<>();
-        for (PsiMethod constructor : containingClass.getConstructors()) {
-            if (!LombokBuilderPsiUtil.isBuilderGeneratedAllArgsConstructor(constructor)) {
-                referencedMembers.add(constructor);
-            }
-        }
+        final List<PsiMember> referencedMembers = new ArrayList<>(
+                LombokBuilderPsiUtil.collectInjectableConstructors(containingClass));
         return referencedMembers;
     }
 }

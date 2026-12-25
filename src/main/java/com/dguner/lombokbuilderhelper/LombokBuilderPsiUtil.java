@@ -21,6 +21,9 @@ final class LombokBuilderPsiUtil {
             "lombok.Builder",
             "lombok.SuperBuilder",
             "lombok.experimental.SuperBuilder");
+    private static final Set<String> SUPER_BUILDER_ANNOTATION_NAMES = Set.of(
+            "lombok.SuperBuilder",
+            "lombok.experimental.SuperBuilder");
     private static final String DEFAULT_BUILDER_METHOD_NAME = "builder";
 
     private LombokBuilderPsiUtil() {
@@ -87,6 +90,44 @@ final class LombokBuilderPsiUtil {
             }
         }
         return true;
+    }
+
+    /**
+     * Detects the constructor lombok generates for a class-level {@code @SuperBuilder}:
+     * a synthesized single-parameter constructor taking the builder instance, used only
+     * by the generated builder internals. It must stay out of the call hierarchy.
+     * Hand-written single-parameter constructors are not synthesized, so they are kept.
+     */
+    static boolean isSuperBuilderGeneratedConstructor(PsiMethod constructor) {
+        if (!constructor.isConstructor() || !isLombokLight(constructor)) {
+            return false;
+        }
+        final PsiClass aClass = constructor.getContainingClass();
+        if (aClass == null || !isSuperBuilderClass(aClass)) {
+            return false;
+        }
+        return constructor.getParameterList().getParametersCount() == 1;
+    }
+
+    static boolean isSuperBuilderClass(PsiClass aClass) {
+        return Arrays.stream(aClass.getAnnotations()).anyMatch(
+                annotation -> SUPER_BUILDER_ANNOTATION_NAMES.contains(
+                        annotation.getQualifiedName()));
+    }
+
+    /**
+     * The constructors whose direct {@code new} call sites should appear in the call
+     * hierarchy: every constructor except the lombok-synthesized ones that are reachable
+     * only from generated builder internals (the @Builder all-args constructor and the
+     * @SuperBuilder builder-instance constructor). Synthesized constructors that carry
+     * their own user-facing semantics - such as the one from {@code @NoArgsConstructor} -
+     * are included.
+     */
+    static List<PsiMethod> collectInjectableConstructors(PsiClass containingClass) {
+        return Arrays.stream(containingClass.getConstructors())
+                .filter(constructor -> !isBuilderGeneratedAllArgsConstructor(constructor))
+                .filter(constructor -> !isSuperBuilderGeneratedConstructor(constructor))
+                .collect(Collectors.toList());
     }
 
     /**
