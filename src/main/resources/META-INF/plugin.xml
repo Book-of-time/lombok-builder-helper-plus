@@ -1,11 +1,17 @@
 <idea-plugin>
-  <id>com.dguner.lombok-builder-helper</id>
-  <name>Lombok Builder Helper</name>
-  <vendor url="https://github.com/dorukguner/lombok-builder-helper">dguner</vendor>
+  <id>io.github.book-of-time.lombok-builder-helper-plus</id>
+  <name>lombok-builder-helper-plus</name>
+  <vendor url="https://github.com/Book-of-time/lombok-builder-helper-plus">Book-of-time</vendor>
 
   <description><![CDATA[
 <p>
     Displays an error when non-null fields are not set when calling a Lombok <b>@Builder</b>
+</p>
+<p>
+    Supports the JSpecify specification: fields declared in a <b>NullMarked</b> scope
+    (package or class) are implicitly non-null and must be set on the builder unless
+    they carry an explicit <b>@Nullable</b> annotation or a <b>@Builder.Default</b> value.
+    <b>NullUnmarked</b> scopes are honored as well.
 </p>
 <p>
     Quick-fix adds all non-null fields to the builder call
@@ -15,7 +21,8 @@
   <change-notes><![CDATA[
   <h2>Improvements</h2>
   <ul>
-  <li>Now treats primitive typed fields as non nullable</li>
+  <li>Support for the JSpecify specification: NullMarked packages/classes, NullUnmarked, @Nullable and @NonNull</li>
+  <li>Upgraded build toolchain: Gradle 9.9.4, IntelliJ Platform Gradle Plugin 2.x, Java 21</li>
   </ul>
   ]]></change-notes>
 

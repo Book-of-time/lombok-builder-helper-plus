@@ -15,11 +15,14 @@ import com.intellij.psi.PsiElement;
 import com.intellij.psi.PsiElementFactory;
 import com.intellij.psi.PsiElementVisitor;
 import com.intellij.psi.PsiField;
+import com.intellij.psi.PsiFile;
+import com.intellij.psi.PsiJavaFile;
 import com.intellij.psi.PsiLocalVariable;
 import com.intellij.psi.PsiMethod;
 import com.intellij.psi.PsiMethodCallExpression;
 import com.intellij.psi.PsiModifier;
 import com.intellij.psi.PsiModifierList;
+import com.intellij.psi.PsiPackage;
 import com.intellij.psi.PsiPrimitiveType;
 import com.intellij.psi.PsiReference;
 import com.intellij.psi.PsiReturnStatement;
@@ -44,6 +47,13 @@ public class LombokBuilderInspection extends AbstractBaseJavaLocalInspectionTool
     private static final Logger LOG =
             Logger.getInstance("#com.dguner.lombokbuilderhelper.LombokBuilderInspection");
     private final LbiQuickFix myQuickFix = new LbiQuickFix();
+
+    /** JSpecify annotation that marks an enclosing scope (package/class) as null-marked. */
+    private static final String JSPECIFY_NULL_MARKED = "org.jspecify.annotations.NullMarked";
+    /** JSpecify annotation that suppresses a NullMarked default inherited from the enclosing scope. */
+    private static final String JSPECIFY_NULL_UNMARKED = "org.jspecify.annotations.NullUnmarked";
+    /** JSpecify annotation that explicitly marks a field as nullable. */
+    private static final String JSPECIFY_NULLABLE = "org.jspecify.annotations.Nullable";
 
     private List<String> processMissingFields(PsiElement expression, List<String> mandatoryFields) {
         Queue<PsiElement> queue = new LinkedList<>();
@@ -135,22 +145,102 @@ public class LombokBuilderInspection extends AbstractBaseJavaLocalInspectionTool
         final Set<String> nonNullAnnotations = Set.of(
             "lombok.NonNull",
             "org.jetbrains.annotations.NotNull",
+            "org.jspecify.annotations.NonNull",
             "javax.validation.constraints.NotNull",
             "jakarta.validation.constraints.NotNull"
         );
         final String defaultBuilderValueAnnotation = "lombok.Builder.Default";
-        return Arrays.stream(aClass.getAllFields()).filter(field -> {
-            final PsiAnnotation[] annotations = field.getAnnotations();
-            final PsiModifierList modifiers = field.getModifierList();
-            final boolean isPrimitiveType = field.getType() instanceof PsiPrimitiveType;
-            final boolean isStaticField =
-                    modifiers != null && modifiers.hasModifierProperty(PsiModifier.STATIC);
-            return !isStaticField && (isPrimitiveType || Arrays.stream(annotations)
-                    .anyMatch(annotation -> nonNullAnnotations.contains(
-                            annotation.getQualifiedName()))) && Arrays.stream(annotations)
-                    .noneMatch(annotation -> Objects.equals(annotation.getQualifiedName(),
-                            defaultBuilderValueAnnotation));
-        }).map(PsiField::getName).collect(Collectors.toList());
+        return Arrays.stream(aClass.getAllFields())
+                .filter(field -> isMandatoryField(field, nonNullAnnotations,
+                        defaultBuilderValueAnnotation))
+                .map(PsiField::getName).collect(Collectors.toList());
+    }
+
+    /**
+     * Determines whether a field must be explicitly set on the builder call.
+     * <p>
+     * A field is mandatory when it is non-static, has no {@code lombok.Builder.Default}
+     * annotation, and is known to be non-null. Non-nullness is resolved in this order:
+     * <ol>
+     * <li>primitive typed fields are always non-null</li>
+     * <li>an explicit non-null annotation (see the {@code nonNullAnnotations} set)</li>
+     * <li>an explicit JSpecify {@code @Nullable} annotation makes the field optional</li>
+     * <li>JSpecify {@code NullMarked} inference: when the declaring class (or its package)
+     * is null-marked, fields without any nullness annotation are implicitly non-null</li>
+     * </ol>
+     */
+    private boolean isMandatoryField(PsiField field, Set<String> nonNullAnnotations,
+            String defaultBuilderValueAnnotation) {
+        final PsiAnnotation[] annotations = field.getAnnotations();
+        final PsiModifierList modifiers = field.getModifierList();
+        final boolean isStaticField =
+                modifiers != null && modifiers.hasModifierProperty(PsiModifier.STATIC);
+        if (isStaticField) {
+            return false;
+        }
+        // Fields with an explicit builder default can be safely omitted
+        final boolean hasBuilderDefault = Arrays.stream(annotations).anyMatch(annotation ->
+                Objects.equals(annotation.getQualifiedName(), defaultBuilderValueAnnotation));
+        if (hasBuilderDefault) {
+            return false;
+        }
+        // Primitive typed fields can never be null
+        if (field.getType() instanceof PsiPrimitiveType) {
+            return true;
+        }
+        // Explicit non-null annotation (Lombok, JetBrains, validation, JSpecify NonNull)
+        if (Arrays.stream(annotations).anyMatch(annotation ->
+                nonNullAnnotations.contains(annotation.getQualifiedName()))) {
+            return true;
+        }
+        // An explicitly nullable field is always optional, even in a NullMarked context
+        if (Arrays.stream(annotations).anyMatch(annotation -> Objects.equals(
+                annotation.getQualifiedName(), JSPECIFY_NULLABLE))) {
+            return false;
+        }
+        // JSpecify NullMarked inference: inside a null-marked scope, unannotated
+        // reference typed fields are implicitly non-null
+        final PsiClass declaringClass = field.getContainingClass();
+        return declaringClass != null && isNullMarkedContext(declaringClass);
+    }
+
+    /**
+     * Resolves the effective JSpecify nullness marking for a class by walking the enclosing
+     * class chain (innermost first). A {@code NullMarked} or {@code NullUnmarked} annotation
+     * on the nearest enclosing class wins; if no class-level marking is found, the package
+     * level marking declared in {@code package-info.java} decides.
+     */
+    private boolean isNullMarkedContext(PsiClass aClass) {
+        PsiClass current = aClass;
+        while (current != null) {
+            final PsiAnnotation[] annotations = current.getAnnotations();
+            final boolean marked = Arrays.stream(annotations).anyMatch(annotation ->
+                    Objects.equals(annotation.getQualifiedName(), JSPECIFY_NULL_MARKED));
+            final boolean unmarked = Arrays.stream(annotations).anyMatch(annotation ->
+                    Objects.equals(annotation.getQualifiedName(), JSPECIFY_NULL_UNMARKED));
+            if (marked) {
+                return true;
+            }
+            if (unmarked) {
+                return false;
+            }
+            current = current.getContainingClass();
+        }
+        return isPackageNullMarked(aClass);
+    }
+
+    /**
+     * Checks whether the package of the given class carries {@code @NullMarked}
+     * on its {@code package-info.java}.
+     */
+    private boolean isPackageNullMarked(PsiClass aClass) {
+        final PsiFile containingFile = aClass.getContainingFile();
+        if (containingFile instanceof PsiJavaFile) {
+            final PsiPackage aPackage = JavaPsiFacade.getInstance(aClass.getProject())
+                    .findPackage(((PsiJavaFile) containingFile).getPackageName());
+            return aPackage != null && aPackage.getAnnotation(JSPECIFY_NULL_MARKED) != null;
+        }
+        return false;
     }
 
     @NotNull

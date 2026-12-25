@@ -1,34 +1,42 @@
+import org.jetbrains.intellij.platform.gradle.IntelliJPlatformType
+
 plugins {
     id("java")
-    id("org.jetbrains.intellij") version "1.9.0"
+    id("org.jetbrains.intellij.platform") version "2.20.1"
 }
 
-group = "com.dguner.lombokbuilderhelper"
-version = "1.5.0"
+group = "io.github.book-of-time"
+version = "1.6.0"
+
+java {
+    toolchain {
+        // IDEA 2026.3 platform classes are compiled for Java 25 (class file v69),
+        // so the build must run on JDK 25 to read them
+        languageVersion = JavaLanguageVersion.of(25)
+    }
+}
 
 repositories {
     mavenCentral()
+    intellijPlatform {
+        defaultRepositories()
+    }
 }
 
 dependencies {
-    testImplementation("junit:junit:4.13.2")
-}
-
-intellij {
-    version.set("2022.2")
-    plugins.set(listOf("com.intellij.java"))
-}
-
-tasks {
-    // Set the JVM compatibility versions
-    withType<JavaCompile> {
-        sourceCompatibility = "11"
-        targetCompatibility = "11"
+    intellijPlatform {
+        // Build against the locally installed IDEA to avoid downloading a full IDE
+        local("D:/Program Files/idea-2026.3.2.win")
+        // Java PSI and inspection APIs live in the bundled Java plugin
+        bundledPlugin("com.intellij.java")
     }
+}
 
-    patchPluginXml {
-        version.set("${project.version}")
-        sinceBuild.set("203")
-        untilBuild.set("")
+intellijPlatform {
+    pluginConfiguration {
+        ideaVersion {
+            sinceBuild = "263"
+            untilBuild = provider { null }
+        }
     }
 }
