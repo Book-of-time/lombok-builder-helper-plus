@@ -61,10 +61,10 @@ final class LombokBuilderPsiUtil {
      * a synthesized constructor whose parameters mirror the class's non-static fields in
      * declaration order. Its only caller is the generated {@code build()} method, so it must
      * stay out of the hierarchy - otherwise the {@code build()} chain would duplicate the
-     * {@code builder()} chain already shown under the same root. Hand-written or
-     * {@code @AllArgsConstructor}-generated constructors with an identical parameter list
-     * match this pattern too; excluding them trades a possible {@code build()} node for a
-     * possible missing {@code new} entry point, which is the safer direction.
+     * {@code builder()} chain already shown under the same root. The {@code @AllArgsConstructor}-generated
+     * constructor is synthesized as well and matches this pattern too; it cannot be
+     * distinguished from the {@code @Builder}-generated one, so it is excluded as well.
+     * A constructor written directly in the source file is not synthesized and is kept.
      */
     static boolean isBuilderGeneratedAllArgsConstructor(PsiMethod constructor) {
         if (!constructor.isConstructor() || !isLombokLight(constructor)) {
