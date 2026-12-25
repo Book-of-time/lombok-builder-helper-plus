@@ -21,6 +21,8 @@
   <change-notes><![CDATA[
   <h2>Improvements</h2>
   <ul>
+  <li>Call Hierarchy for @Builder classes: the generated build() chain is no longer shown alongside the builder() chain - the root is now the builder entry method</li>
+  <li>Call Hierarchy now also shows constructors synthesized by @NoArgsConstructor (and other lombok constructor annotations), so their `new` call sites are reachable</li>
   <li>Support for the JSpecify specification: NullMarked packages/classes, NullUnmarked, @Nullable and @NonNull</li>
   <li>Recognize @SuperBuilder promoted to the main lombok package (lombok 1.18.48+), in addition to lombok.experimental.SuperBuilder</li>
   <li>lombok.Builder.Default is the only exemption from the mandatory-field check</li>
@@ -39,5 +41,11 @@
       enabledByDefault="true"
       level="ERROR"
       implementationClass="com.dguner.lombokbuilderhelper.LombokBuilderInspection"/>
+
+    <!-- Call Hierarchy support for @Builder/@SuperBuilder classes -->
+    <callHierarchyProvider language="JAVA" order="last"
+      implementationClass="com.dguner.lombokbuilderhelper.BuilderClassHierarchyProvider"/>
+    <hierarchy.elementProvider
+      implementationClass="com.dguner.lombokbuilderhelper.BuilderCallHierarchyElementProvider"/>
   </extensions>
 </idea-plugin>
