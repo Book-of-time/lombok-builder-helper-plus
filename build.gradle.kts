@@ -6,7 +6,7 @@ plugins {
 }
 
 group = "io.github.book-of-time"
-version = "1.6.0"
+version = "1.7.1"
 
 java {
     toolchain {

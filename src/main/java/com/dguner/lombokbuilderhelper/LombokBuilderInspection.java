@@ -134,8 +134,12 @@ public class LombokBuilderInspection extends AbstractBaseJavaLocalInspectionTool
     }
 
     private boolean isClassBuilder(PsiClass aClass) {
-        final Set<String> builderClassQualifiedNames =
-                Set.of("lombok.Builder", "lombok.experimental.SuperBuilder");
+        // lombok 1.18.48 promoted @SuperBuilder from lombok.experimental to the main package,
+        // so both qualified names must be recognized
+        final Set<String> builderClassQualifiedNames = Set.of(
+                "lombok.Builder",
+                "lombok.SuperBuilder",
+                "lombok.experimental.SuperBuilder");
         return Arrays.stream(aClass.getAnnotations())
                 .anyMatch(annotation -> builderClassQualifiedNames.contains(
                         annotation.getQualifiedName()));
@@ -160,14 +164,15 @@ public class LombokBuilderInspection extends AbstractBaseJavaLocalInspectionTool
      * Determines whether a field must be explicitly set on the builder call.
      * <p>
      * A field is mandatory when it is non-static, has no {@code lombok.Builder.Default}
-     * annotation, and is known to be non-null. Non-nullness is resolved in this order:
+     * annotation, and is known to be non-null when left unset. Mandatory triggers:
      * <ol>
-     * <li>primitive typed fields are always non-null</li>
+     * <li>primitive typed fields always carry a defined value</li>
      * <li>an explicit non-null annotation (see the {@code nonNullAnnotations} set)</li>
-     * <li>an explicit JSpecify {@code @Nullable} annotation makes the field optional</li>
      * <li>JSpecify {@code NullMarked} inference: when the declaring class (or its package)
      * is null-marked, fields without any nullness annotation are implicitly non-null</li>
      * </ol>
+     * {@code lombok.Builder.Default} is the only exemption: only fields carrying it
+     * (and static fields) may be omitted.
      */
     private boolean isMandatoryField(PsiField field, Set<String> nonNullAnnotations,
             String defaultBuilderValueAnnotation) {
@@ -178,13 +183,13 @@ public class LombokBuilderInspection extends AbstractBaseJavaLocalInspectionTool
         if (isStaticField) {
             return false;
         }
-        // Fields with an explicit builder default can be safely omitted
+        // lombok.Builder.Default is the only exemption: the field has a builder-provided default
         final boolean hasBuilderDefault = Arrays.stream(annotations).anyMatch(annotation ->
                 Objects.equals(annotation.getQualifiedName(), defaultBuilderValueAnnotation));
         if (hasBuilderDefault) {
             return false;
         }
-        // Primitive typed fields can never be null
+        // Primitive typed fields always carry a defined value
         if (field.getType() instanceof PsiPrimitiveType) {
             return true;
         }

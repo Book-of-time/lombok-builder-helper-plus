@@ -22,7 +22,8 @@
   <h2>Improvements</h2>
   <ul>
   <li>Support for the JSpecify specification: NullMarked packages/classes, NullUnmarked, @Nullable and @NonNull</li>
-  <li>Upgraded build toolchain: Gradle 9.9.4, IntelliJ Platform Gradle Plugin 2.x, Java 21</li>
+  <li>Recognize @SuperBuilder promoted to the main lombok package (lombok 1.18.48+), in addition to lombok.experimental.SuperBuilder</li>
+  <li>lombok.Builder.Default is the only exemption from the mandatory-field check</li>
   </ul>
   ]]></change-notes>
 
